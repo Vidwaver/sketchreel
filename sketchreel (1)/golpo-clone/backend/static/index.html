@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sketchreel — turn text into a whiteboard video</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --board: #F7F8F5;
+    --board-edge: #EDEEE7;
+    --ink: #1F2421;
+    --ink-soft: #565f5a;
+    --blue: #1D5FD6;
+    --red: #D63C3C;
+    --green: #2F9E5B;
+    --grid: #DFDDD2;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--board);
+    color: var(--ink);
+    font-family: 'Inter', sans-serif;
+    line-height: 1.5;
+  }
+  .marker { font-family: 'Caveat', cursive; }
+  a { color: inherit; }
+
+  .dot-grid {
+    background-image: radial-gradient(var(--grid) 1.4px, transparent 1.4px);
+    background-size: 34px 34px;
+  }
+
+  /* ---------- NAV ---------- */
+  nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 40px;
+    position: sticky;
+    top: 0;
+    background: rgba(247, 248, 245, 0.9);
+    backdrop-filter: blur(6px);
+    border-bottom: 1px solid var(--board-edge);
+    z-index: 50;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.25rem; }
+  .brand svg { width: 30px; height: 30px; }
+  .nav-links { display: flex; gap: 28px; font-size: 0.95rem; font-weight: 500; color: var(--ink-soft); }
+  .nav-links a { text-decoration: none; }
+  .nav-links a:hover { color: var(--ink); }
+  .nav-cta {
+    background: var(--ink); color: var(--board); padding: 9px 18px;
+    border-radius: 999px; font-weight: 600; font-size: 0.9rem; text-decoration: none;
+  }
+  @media (max-width: 720px) { .nav-links { display: none; } }
+
+  /* ---------- HERO ---------- */
+  .hero {
+    padding: 72px 40px 60px;
+    max-width: 1180px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    gap: 48px;
+    align-items: center;
+  }
+  @media (max-width: 900px) { .hero { grid-template-columns: 1fr; padding-top: 40px; } }
+
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 0.8rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--ink-soft); margin-bottom: 18px;
+  }
+  .eyebrow::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--red); display: inline-block; }
+
+  h1 {
+    font-size: clamp(2.4rem, 5vw, 3.6rem);
+    line-height: 1.06;
+    margin: 0 0 22px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  h1 .script { font-family: 'Caveat', cursive; font-weight: 700; color: var(--blue); position: relative; white-space: nowrap; }
+
+  .lede { font-size: 1.15rem; color: var(--ink-soft); max-width: 46ch; margin-bottom: 30px; }
+
+  .hero-ctas { display: flex; gap: 14px; flex-wrap: wrap; }
+  .btn-primary, .btn-ghost {
+    font-family: inherit; font-weight: 600; font-size: 1rem; padding: 14px 26px;
+    border-radius: 10px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 8px;
+    border: 2px solid var(--ink);
+  }
+  .btn-primary { background: var(--ink); color: var(--board); }
+  .btn-primary:hover { background: #333; }
+  .btn-ghost { background: transparent; color: var(--ink); }
+  .btn-ghost:hover { background: var(--board-edge); }
+
+  .hero-visual {
+    aspect-ratio: 4/3.1;
+    border-radius: 18px;
+    border: 2px solid var(--board-edge);
+    background: #fff;
+    box-shadow: 0 24px 60px -20px rgba(31,36,33,0.25);
+    position: relative;
+    overflow: hidden;
+  }
+  .hero-visual svg { width: 100%; height: 100%; }
+
+  .draw-path {
+    fill: none; stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 1000; stroke-dashoffset: 1000;
+    animation: draw 2.6s ease forwards;
+  }
+  .draw-path.d2 { animation-delay: 1.1s; }
+  .draw-path.d3 { animation-delay: 2.0s; }
+  .fade-in { opacity: 0; animation: fadeIn 0.6s ease forwards; }
+  .fade-in.d1 { animation-delay: 2.6s; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @keyframes fadeIn { to { opacity: 1; } }
+  .pen-dot { animation: pen-move 2.6s ease forwards; }
+  @keyframes pen-move { 0% { opacity: 1; } 96% { opacity: 1; } 100% { opacity: 0; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .draw-path { animation: none; stroke-dashoffset: 0; }
+    .fade-in { animation: none; opacity: 1; }
+    .pen-dot { display: none; }
+  }
+
+  /* ---------- TOOL ---------- */
+  section.tool-section { padding: 20px 40px 90px; }
+  .tool-wrap {
+    max-width: 1180px; margin: 0 auto;
+    background: #fff; border: 2px solid var(--board-edge); border-radius: 20px;
+    padding: 44px; box-shadow: 0 30px 70px -40px rgba(31,36,33,0.35);
+  }
+  .tool-head { margin-bottom: 30px; }
+  .tool-head h2 { font-size: 1.9rem; margin: 0 0 8px; }
+  .tool-head p { color: var(--ink-soft); margin: 0; max-width: 60ch; }
+
+  .tool-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 40px; }
+  @media (max-width: 900px) { .tool-grid { grid-template-columns: 1fr; } }
+
+  label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 8px; }
+  input[type=text], textarea {
+    width: 100%; font-family: inherit; font-size: 1rem; padding: 14px 16px;
+    border: 2px solid var(--board-edge); border-radius: 10px; background: var(--board);
+    color: var(--ink); resize: vertical;
+  }
+  input[type=text]:focus, textarea:focus { outline: none; border-color: var(--blue); }
+  textarea { min-height: 220px; line-height: 1.6; }
+  .field { margin-bottom: 22px; }
+  .char-count { font-size: 0.8rem; color: var(--ink-soft); text-align: right; margin-top: 6px; }
+
+  .generate-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  #generateBtn {
+    font-family: inherit; font-weight: 700; font-size: 1.05rem; padding: 15px 30px;
+    border-radius: 10px; border: none; background: var(--blue); color: #fff; cursor: pointer;
+  }
+  #generateBtn:hover:not(:disabled) { background: #164ea8; }
+  #generateBtn:disabled { background: #9db6e6; cursor: not-allowed; }
+  .error-msg { color: var(--red); font-size: 0.9rem; font-weight: 600; display: none; }
+
+  .tips {
+    background: var(--board); border: 1.5px dashed var(--grid); border-radius: 14px; padding: 22px 24px;
+  }
+  .tips h3 { margin: 0 0 12px; font-size: 1.1rem; font-family: 'Caveat', cursive; font-weight: 700; color: var(--blue); }
+  .tips ul { margin: 0; padding-left: 20px; font-size: 0.92rem; color: var(--ink-soft); }
+  .tips li { margin-bottom: 8px; }
+
+  .progress-area { margin-top: 26px; display: none; }
+  .progress-track {
+    height: 14px; background: var(--board-edge); border-radius: 999px; overflow: hidden; position: relative;
+    border: 1.5px solid var(--grid);
+  }
+  .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--blue), var(--green)); transition: width 0.4s ease; border-radius: 999px; }
+  .progress-label { margin-top: 10px; font-size: 0.9rem; color: var(--ink-soft); display: flex; justify-content: space-between; }
+
+  .result-area { margin-top: 30px; display: none; }
+  .result-area video { width: 100%; border-radius: 12px; border: 2px solid var(--board-edge); background: #000; }
+  .result-actions { display: flex; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+  .result-actions a, .result-actions button {
+    font-family: inherit; font-weight: 600; font-size: 0.95rem; padding: 11px 20px;
+    border-radius: 8px; cursor: pointer; text-decoration: none; border: 2px solid var(--ink); color: var(--ink); background: transparent;
+  }
+  .result-actions a:hover, .result-actions button:hover { background: var(--board-edge); }
+
+  /* ---------- HOW IT WORKS ---------- */
+  .how { padding: 20px 40px 100px; max-width: 1180px; margin: 0 auto; }
+  .how h2 { font-size: 2rem; margin-bottom: 8px; }
+  .how > p { color: var(--ink-soft); margin-bottom: 40px; max-width: 60ch; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
+  @media (max-width: 800px) { .steps { grid-template-columns: 1fr; } }
+  .step { border: 2px solid var(--board-edge); border-radius: 16px; padding: 26px; background: #fff; }
+  .step-num { font-family: 'Caveat', cursive; font-size: 2.4rem; color: var(--blue); font-weight: 700; line-height: 1; }
+  .step h3 { margin: 10px 0 8px; font-size: 1.2rem; }
+  .step p { margin: 0; color: var(--ink-soft); font-size: 0.94rem; }
+
+  footer {
+    border-top: 1px solid var(--board-edge); padding: 30px 40px; text-align: center;
+    color: var(--ink-soft); font-size: 0.85rem;
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="brand">
+    <svg viewBox="0 0 40 40" fill="none"><circle cx="20" cy="20" r="17" stroke="#1F2421" stroke-width="2.5"/><path d="M13 21c2-6 5-9 7-9s5 3 7 9" stroke="#1D5FD6" stroke-width="2.5" stroke-linecap="round" fill="none"/></svg>
+    Sketchreel
+  </div>
+  <div class="nav-links">
+    <a href="#tool">Try it</a>
+    <a href="#how">How it works</a>
+  </div>
+  <a class="nav-cta" href="#tool">Make a video</a>
+</nav>
+
+<section class="hero dot-grid">
+  <div>
+    <div class="eyebrow">Free · runs entirely offline</div>
+    <h1>Turn plain text into a<br><span class="script">whiteboard video</span></h1>
+    <p class="lede">Paste a script, a paragraph, or a rough idea. Sketchreel breaks it into scenes, draws a whiteboard icon for each one, writes out the words by hand, and narrates it — all in a couple of minutes.</p>
+    <div class="hero-ctas">
+      <a href="#tool" class="btn-primary">Start sketching ↓</a>
+      <a href="#how" class="btn-ghost">See how it works</a>
+    </div>
+  </div>
+
+  <div class="hero-visual">
+    <svg viewBox="0 0 400 310" xmlns="http://www.w3.org/2000/svg">
+      <rect x="0" y="0" width="400" height="310" fill="#ffffff"/>
+      <!-- lightbulb -->
+      <path class="draw-path" d="M200 40 C165 40 150 65 150 90 C150 112 162 122 168 135 L232 135 C238 122 250 112 250 90 C250 65 235 40 200 40 Z" stroke="#1D5FD6" stroke-width="6"/>
+      <path class="draw-path d2" d="M178 148 L178 166 L222 166 L222 148 M184 174 L216 174 M190 184 L210 184" stroke="#1D5FD6" stroke-width="6"/>
+      <!-- rays -->
+      <path class="draw-path d2" d="M200 15 L200 28 M120 60 L133 68 M280 60 L267 68" stroke="#D63C3C" stroke-width="5"/>
+      <!-- handwritten line -->
+      <path class="draw-path d3" d="M60 230 C120 210 160 250 200 225 C240 200 280 240 340 220" stroke="#1F2421" stroke-width="5"/>
+      <circle class="pen-dot" cx="60" cy="230" r="7" fill="#D63C3C"/>
+      <text class="fade-in d1" x="200" y="270" text-anchor="middle" font-family="Caveat, cursive" font-weight="700" font-size="30" fill="#1F2421">your idea, drawn out</text>
+    </svg>
+  </div>
+</section>
+
+<section class="tool-section" id="tool">
+  <div class="tool-wrap">
+    <div class="tool-head">
+      <h2>Make your video</h2>
+      <p>Write or paste your script below. Separate paragraphs with a blank line to control where new scenes begin — otherwise Sketchreel will split it for you.</p>
+    </div>
+
+    <div class="tool-grid">
+      <div>
+        <div class="field">
+          <label for="titleInput">Title <span style="font-weight:400;color:var(--ink-soft)">(optional — shown as an opening title card)</span></label>
+          <input type="text" id="titleInput" placeholder="e.g. Never Lose a Follow-Up Again" maxlength="120">
+        </div>
+        <div class="field">
+          <label for="scriptInput">Script</label>
+          <textarea id="scriptInput" placeholder="Paste your script here. For example:
+
+Every year, businesses lose thousands of hours to meetings that go nowhere.
+
+Our tool automatically summarizes every call and extracts action items.
+
+Try it free today."></textarea>
+          <div class="char-count"><span id="charCount">0</span> / 4000</div>
+        </div>
+        <div class="generate-row">
+          <button id="generateBtn">Generate video</button>
+          <span class="error-msg" id="errorMsg"></span>
+        </div>
+
+        <div class="progress-area" id="progressArea">
+          <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+          <div class="progress-label">
+            <span id="progressMsg">Starting…</span>
+            <span id="progressPct">0%</span>
+          </div>
+        </div>
+
+        <div class="result-area" id="resultArea">
+          <video id="resultVideo" controls></video>
+          <div class="result-actions">
+            <a id="downloadLink" download="sketchreel-video.mp4">Download MP4</a>
+            <button id="resetBtn">Make another</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="tips">
+        <h3>a few tips</h3>
+        <ul>
+          <li>Aim for 60–250 words. That's roughly 4–8 scenes, each about 15–25 words.</li>
+          <li>Blank lines between paragraphs become scene breaks — use them on purpose.</li>
+          <li>Simple, concrete sentences narrate and animate better than long, clause-heavy ones.</li>
+          <li>The narrator voice runs fully offline (espeak-ng), so it's fast and free, but robotic — think placeholder voiceover, not final polish.</li>
+          <li>A short script (under ~150 words) renders in under a minute; longer scripts take a bit more.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="how" id="how">
+  <h2>How it works</h2>
+  <p>No design tools, no timeline editor. Three steps, start to finish.</p>
+  <div class="steps">
+    <div class="step">
+      <div class="step-num">01</div>
+      <h3>Write</h3>
+      <p>Paste a script, a paragraph, or a rough draft of an idea. No special formatting required.</p>
+    </div>
+    <div class="step">
+      <div class="step-num">02</div>
+      <h3>Generate</h3>
+      <p>Sketchreel splits it into scenes, picks a matching whiteboard icon for each, and narrates it with a synced voiceover.</p>
+    </div>
+    <div class="step">
+      <div class="step-num">03</div>
+      <h3>Download</h3>
+      <p>Get an MP4 you can drop straight into a deck, a course, or a social post.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  Sketchreel — an open, self-hosted whiteboard-video pipeline. Renders locally with Pillow, ffmpeg, and espeak-ng.
+</footer>
+
+<script>
+const scriptInput = document.getElementById('scriptInput');
+const charCount = document.getElementById('charCount');
+const generateBtn = document.getElementById('generateBtn');
+const errorMsg = document.getElementById('errorMsg');
+const progressArea = document.getElementById('progressArea');
+const progressFill = document.getElementById('progressFill');
+const progressMsg = document.getElementById('progressMsg');
+const progressPct = document.getElementById('progressPct');
+const resultArea = document.getElementById('resultArea');
+const resultVideo = document.getElementById('resultVideo');
+const downloadLink = document.getElementById('downloadLink');
+const resetBtn = document.getElementById('resetBtn');
+const titleInput = document.getElementById('titleInput');
+
+scriptInput.addEventListener('input', () => {
+  charCount.textContent = scriptInput.value.length;
+});
+
+let pollTimer = null;
+
+function setError(msg) {
+  errorMsg.textContent = msg || '';
+  errorMsg.style.display = msg ? 'inline' : 'none';
+}
+
+function resetUI() {
+  progressArea.style.display = 'none';
+  resultArea.style.display = 'none';
+  progressFill.style.width = '0%';
+  generateBtn.disabled = false;
+  generateBtn.textContent = 'Generate video';
+  setError('');
+  if (pollTimer) clearInterval(pollTimer);
+}
+
+resetBtn.addEventListener('click', resetUI);
+
+generateBtn.addEventListener('click', async () => {
+  const script = scriptInput.value.trim();
+  const title = titleInput.value.trim();
+  setError('');
+
+  if (!script) {
+    setError('Write a script first.');
+    return;
+  }
+  if (script.length > 4000) {
+    setError('Script is too long — keep it under 4000 characters.');
+    return;
+  }
+
+  generateBtn.disabled = true;
+  generateBtn.textContent = 'Generating…';
+  resultArea.style.display = 'none';
+  progressArea.style.display = 'block';
+  progressFill.style.width = '2%';
+  progressMsg.textContent = 'Queued';
+  progressPct.textContent = '0%';
+
+  try {
+    const res = await fetch('/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ script, title })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Something went wrong');
+    }
+    pollStatus(data.job_id);
+  } catch (err) {
+    setError(err.message);
+    generateBtn.disabled = false;
+    generateBtn.textContent = 'Generate video';
+    progressArea.style.display = 'none';
+  }
+});
+
+function pollStatus(jobId) {
+  pollTimer = setInterval(async () => {
+    try {
+      const res = await fetch(`/api/status/${jobId}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Lost track of that job');
+
+      const pct = Math.round((data.progress || 0) * 100);
+      progressFill.style.width = pct + '%';
+      progressPct.textContent = pct + '%';
+      progressMsg.textContent = data.message || '';
+
+      if (data.status === 'done') {
+        clearInterval(pollTimer);
+        generateBtn.disabled = false;
+        generateBtn.textContent = 'Generate video';
+        resultVideo.src = data.video_url;
+        downloadLink.href = data.video_url;
+        resultArea.style.display = 'block';
+        resultArea.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (data.status === 'error') {
+        clearInterval(pollTimer);
+        setError('Render failed: ' + (data.message || 'unknown error'));
+        generateBtn.disabled = false;
+        generateBtn.textContent = 'Generate video';
+        progressArea.style.display = 'none';
+      }
+    } catch (err) {
+      clearInterval(pollTimer);
+      setError(err.message);
+      generateBtn.disabled = false;
+      generateBtn.textContent = 'Generate video';
+    }
+  }, 1200);
+}
+</script>
+
+</body>
+</html>
